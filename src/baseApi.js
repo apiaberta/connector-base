@@ -1,4 +1,5 @@
 import { nifsFromDoc } from './nifs.js'
+import { placeFieldsFromLocal } from './place.js'
 
 /**
  * Official Portal BASE API (APIBase2-V2).
@@ -462,6 +463,7 @@ export function toCacheDocument(mapped, { syncedAt = new Date() } = {}) {
         contractingEntities: mapped.contractingEntities,
         awardedEntities: mapped.awardedEntities,
     })
+    const local = joinExecutionPlace(mapped.executionPlace)
     return {
         id: mapped.id,
         description: mapped.description ?? '',
@@ -471,7 +473,8 @@ export function toCacheDocument(mapped, { syncedAt = new Date() } = {}) {
         date: mapped.date ?? null,
         type: mapped.type ?? 'unknown',
         ano: mapped.year ?? null,
-        local: joinExecutionPlace(mapped.executionPlace),
+        local,
+        ...placeFieldsFromLocal(local),
         nAnuncio: mapped.announcementNumber ?? '',
         contractingNifs,
         awardedNifs,
