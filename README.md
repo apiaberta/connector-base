@@ -11,6 +11,7 @@ Portuguese public procurement data from BASE.gov.pt.
 - Bulk / catch-up from dados.gov.pt XLSX with streaming parse
 - Swagger documentation at /docs
 - Read-only universe aggregations (overview, timeline, rankings, districts)
+- Deterministic risk signals (`/base/sinais`) — *sinais a verificar*, never accusations
 
 ## Endpoints
 
@@ -26,6 +27,8 @@ Portuguese public procurement data from BASE.gov.pt.
 | GET | /base/aggregations/timeline | Count and value per `granularity=month\|day` |
 | GET | /base/aggregations/rankings | Top entities or suppliers by value and by count (`by`, `limit`) |
 | GET | /base/aggregations/districts | Count and value per district, or municipality with `level=municipality` |
+| GET | /base/sinais | Paginated risk signals (`type`, `year`, `district`, `municipality`, `entity_nif`, `supplier_nif`, `min_score`) |
+| GET | /base/sinais/:id | Signal detail with every underlying contract id and official BASE link |
 
 List and search responses include `source: "local" | "live"`. If the official API fails, the handler returns local results with `warning` and HTTP 200 — never 500.
 
@@ -55,7 +58,7 @@ npm start
 npm test
 ```
 
-Unit tests still use in-memory fakes. Aggregation tests start a local **in-memory MongoDB** (`mongodb-memory-server`) and refuse any non-local URI. Do not point `MONGO_URI` at production when running `npm test` or `npm run dev`.
+Unit tests still use in-memory fakes. Aggregation and signal tests start a local **in-memory MongoDB** (`mongodb-memory-server`) and refuse any non-local URI. Do not point `MONGO_URI` at production when running `npm test` or `npm run dev`.
 
 ## Environment
 
@@ -68,7 +71,7 @@ Unit tests still use in-memory fakes. Aggregation tests start a local **in-memor
 - `UPSERT_BATCH_SIZE`: `bulkWrite` batch size for V2 upserts (default 200)
 - `V2_FETCH_MAX_DAYS`: max `numDias` for one V2 GetInfoContrato call (default 7, API hard max 90). Larger gaps overlay those recent days from V2 and fill the rest from streamed XLSX.
 - `AGGREGATION_MAX_TIME_MS`: Mongo `maxTimeMS` for live aggregation fallbacks (default 15000)
-- `PRECOMPUTE_BATCH_SIZE`: cursor / bulkWrite batch size for place backfill and aggregate precompute (default 250)
+- `PRECOMPUTE_BATCH_SIZE`: cursor / bulkWrite batch size for place backfill, aggregate precompute and signal precompute (default 250)
 
 `local` on list items is the place of execution (Portal BASE `localExecucao` / XLSX `LocalExecucao`). Live V2 cache upserts persist it. Historical documents are filled by `npm run backfill:local` (see Sync). There is no Mongo index on `local`; without `year` the list filter is bounded to the last 365 days.
 
@@ -91,6 +94,31 @@ NODE_ENV=production npm run precompute:aggregates
 ```
 
 That command creates the aggregation indexes, backfills `district`/`municipality` in batches of 250, and writes `agg_overview`, `agg_timeline`, `agg_rankings`, `agg_places`. Safe to re-run. Until it finishes, aggregation endpoints fall back to live pipelines (year-bounded queries stay on the date index). Prefer not to overlap it with the 03:00 cron.
+
+## Sinais a verificar
+
+Read-only deterministic risk signals for the BASE universe. They are **sinais a verificar**, never accusations or proof of irregularity. The gateway exposes them as `/v1/base/sinais`. Every list/detail response includes `last_sync` and `method` (rule text, thresholds, scoring).
+
+| Type | Rule (summary) |
+|------|----------------|
+| `fracionamento` | Same entity + same supplier, ≥2 ajustes diretos or consultas prévias within 12 months, each below the CCP threshold in force on the contract date, summing to at least that threshold. Also flags contracts within 5% below a threshold. |
+| `concentracao` | One supplier with at least 2 contracts has ≥50% of an entity's value in a calendar year (entity min. 50 000 € and 5 contracts) or ≥40% over 3 years (min. 150 000 € and 10 contracts). Reports share, rank, n contracts and % ajuste direto. |
+| `picos` | Entity-month z-score ≥ 2.5 versus that entity's own monthly baseline (min. 12 months). December and the 3 months before the 2021-09-26 and 2025-10-12 municipal elections are tagged. |
+| `dados` | Invalid NIF check digit, missing supplier NIF, duplicate entity+supplier+value+date+description, absurd values (negative, zero, ≥ 1 000 000 000 €). |
+
+CCP thresholds: until 2026-09-30, goods/services AD < 20 000 € and CP < 75 000 €, works AD < 30 000 € and CP < 150 000 €. From 2026-10-01 (DL 177/2026): goods/services AD < 75 000 € and CP < 130 000 €, works AD < 150 000 € and CP < 1 000 000 €. `tipoContrato` is present on current dados.gov.pt XLSX and is stored as `contractType`. If it is missing, CPV division 45 is used as a works fallback; if both are missing the conservative goods/services ceilings apply and the signal is flagged `tipo_contrato_desconhecido`.
+
+`GET /base/sinais/:id` returns the full `contract_ids` list and `contratos[].url` using `https://www.base.gov.pt/Base4/pt/detalhe/?type=contratos&id=<id>`.
+
+After each successful daily sync the connector rebuilds `sinais` (batched, `allowDiskUse` on the duplicate aggregation). Until that job has run, the list is empty and includes a warning.
+
+### One-off signal rebuild (production)
+
+```
+NODE_ENV=production npm run precompute:sinais
+```
+
+Safe to re-run. Prefer not to overlap with the 03:00 cron.
 
 ## Data Source
 
@@ -132,6 +160,7 @@ Daily at 03:00 Europe/Lisbon:
 1. Residual NIF backfill if any docs still lack `nifsBackfilled` (skipped when `sync_state.nif_backfill_at` is set and a `limit(1)` check is empty). Guarded by an in-process lock so it cannot run twice in the same process. **Not started at process boot.**
 2. **V2 incremental** (if `BASE_API_KEY` is set): `GetInfoContrato?numDias=N` where N is days since `last_success` plus one day of overlap, capped at `V2_FETCH_MAX_DAYS` (default 7). Upserts run in `bulkWrite` batches of 200. V2 cannot list by an arbitrary date interval, so a gap older than that cap is filled from XLSX (V2 still overlays the most recent N days).
 3. **XLSX catch-up** when there is no API key, V2 failed, or `last_success` is more than `V2_FETCH_MAX_DAYS` ago. Initial load uses XLSX backfill (current year + one missing historical year per run). Year presence is a `findOne` on the `date` index, not a `countDocuments` COLLSCAN.
+4. After a successful sync: rebuild aggregation collections, then rebuild risk-signal collections.
 
 Startup only runs an XLSX backfill if the collection is empty (`estimatedDocumentCount() === 0`), or an incremental catch-up if `last_success` is older than 48h. A process-wide sync lock prevents overlap with the 03:00 cron.
 
@@ -154,6 +183,7 @@ Prefer not to overlap it with the 03:00 cron (both download XLSX). The in-proces
 - `last_error` — last failure message (size-cap skip, download/parse error, V2 error); `null` after a clean run
 - `contracts` — `estimatedDocumentCount()` (metadata; not an exact COLLSCAN)
 - `local_backfill_year` / `local_backfill_at` — XLSX `local` backfill cursor and completion time (`null` until `npm run backfill:local` is used)
+- `signals_at` / `signals_error` — last successful signal rebuild and last signal error
 
 ## Indexes
 

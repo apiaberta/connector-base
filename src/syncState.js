@@ -46,6 +46,8 @@ export async function getSyncFreshness() {
         place_backfill_at: state?.place_backfill_at ?? null,
         aggregates_at: state?.aggregates_at ?? null,
         aggregates_error: state?.aggregates_error ?? null,
+        signals_at: state?.signals_at ?? null,
+        signals_error: state?.signals_error ?? null,
     }
 }
 
@@ -120,6 +122,22 @@ export async function markAggregatesError(message) {
     await SyncState.updateOne(
         { _id: STATE_ID },
         { $set: { aggregates_error: String(message || 'unknown aggregate error').slice(0, 2000) } },
+        { upsert: true }
+    )
+}
+
+export async function markSignalsDone() {
+    await SyncState.updateOne(
+        { _id: STATE_ID },
+        { $set: { signals_at: new Date(), signals_error: null } },
+        { upsert: true }
+    )
+}
+
+export async function markSignalsError(message) {
+    await SyncState.updateOne(
+        { _id: STATE_ID },
+        { $set: { signals_error: String(message || 'unknown signal error').slice(0, 2000) } },
         { upsert: true }
     )
 }

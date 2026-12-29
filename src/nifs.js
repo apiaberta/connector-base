@@ -1,10 +1,12 @@
 /**
  * Portuguese NIF helpers. Public labels are `"NIF - Nome"` (one entity per
  * line); V2 also exposes structured `nifEntContrato` / `NIPCEntidade`.
+ * Current dados.gov.pt XLSX cells use `nifEntContrato=NNNNNNNNN|descEntContrato=…`.
  */
 
 const NIF_DIGITS = /^\d{9}$/
 const LABEL_NIF = /^(\d{9})\s*[-–—]/
+const STRUCTURED_NIF = /(?:nifEntContrato|NIPCEntidade|nifEntidade)\s*=\s*(\d{9})/gi
 
 export function normalizeNif(value) {
     if (value == null || value === '') return null
@@ -30,13 +32,33 @@ export function extractNifsFromLabel(label) {
         return unique(label.flatMap(extractNifsFromLabel))
     }
     const found = []
-    for (const line of String(label).split(/\r?\n/)) {
+    const text = String(label)
+    for (const line of text.split(/\r?\n/)) {
         const trimmed = line.trim()
         if (!trimmed) continue
         const match = trimmed.match(LABEL_NIF)
         if (match) found.push(match[1])
     }
+    STRUCTURED_NIF.lastIndex = 0
+    let structured
+    while ((structured = STRUCTURED_NIF.exec(text))) {
+        found.push(structured[1])
+    }
     return unique(found)
+}
+
+/**
+ * Portuguese NIF check digit (mod 11). Does not validate the first-digit
+ * entity class — only the control digit used as a data-quality signal.
+ */
+export function nifCheckDigitValid(value) {
+    const nif = normalizeNif(value)
+    if (!nif) return false
+    const digits = nif.split('').map(Number)
+    const sum = digits.slice(0, 8).reduce((total, digit, index) => total + digit * (9 - index), 0)
+    const mod = sum % 11
+    const check = mod < 2 ? 0 : 11 - mod
+    return check === digits[8]
 }
 
 export function nifsFromEntities(entities) {

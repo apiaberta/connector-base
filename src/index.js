@@ -12,6 +12,8 @@ import { Contract, dropContractsTextIndex } from './models/contract.js'
 import { getSyncFreshness } from './syncState.js'
 import { aggregationRoutes } from './aggregationRoutes.js'
 import { ensureAggregationIndexes } from './aggregationIndexes.js'
+import { signalRoutes } from './signalRoutes.js'
+import { ensureSignalIndexes } from './signalIndexes.js'
 
 const envPath = resolve(process.cwd(), '.env')
 if (existsSync(envPath)) {
@@ -39,13 +41,14 @@ await app.register(swagger, {
     info: {
       title: 'API Aberta - BASE Connector',
       description: 'Portuguese public contracts from BASE.gov.pt. Bulk data from dados.gov.pt XLSX (public domain). Live enrichment and incremental sync via official APIBase2-V2 (BASE_API_KEY). Filter contracts by nif. The previous /APIBase2 endpoint is discontinued on 2026-12-04.',
-      version: '1.5.0',
+      version: '1.6.0',
     },
     servers: [{ url: `http://localhost:${PORT}` }],
     tags: [
       { name: 'Contracts', description: 'Public contracts from BASE.gov.pt' },
       { name: 'Entities', description: 'Contracting entities' },
       { name: 'Aggregations', description: 'Read-only universe aggregations for dashboards' },
+      { name: 'Signals', description: 'Sinais a verificar — deterministic risk signals, never accusations' },
     ],
   },
 })
@@ -80,6 +83,7 @@ app.get('/base/health', async () => ({
 await app.register(metaRoutes)
 await app.register(baseRoutes, { prefix: '/base' })
 await app.register(aggregationRoutes, { prefix: '/base' })
+await app.register(signalRoutes, { prefix: '/base' })
 
 // ─── Cron: sync daily at 03:00 (incremental — current year only) ───────────
 
@@ -114,6 +118,8 @@ setImmediate(() => {
     .catch(err => app.log.error({ err }, 'Dropping contracts text index failed'))
   ensureAggregationIndexes(Contract.collection, app.log)
     .catch(err => app.log.error({ err }, 'Ensuring aggregation indexes failed'))
+  ensureSignalIndexes(mongoose.connection.db.collection('sinais'), app.log)
+    .catch(err => app.log.error({ err }, 'Ensuring signal indexes failed'))
 })
 
 const count = await Contract.estimatedDocumentCount()

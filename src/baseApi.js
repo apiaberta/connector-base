@@ -472,6 +472,7 @@ export function toCacheDocument(mapped, { syncedAt = new Date() } = {}) {
         value: mapped.value ?? 0,
         date: mapped.date ?? null,
         type: mapped.type ?? 'unknown',
+        contractType: mapped.contractType ?? '',
         ano: mapped.year ?? null,
         local,
         ...placeFieldsFromLocal(local),

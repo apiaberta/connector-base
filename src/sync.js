@@ -20,6 +20,7 @@ import { Contract } from './models/contract.js'
 import { joinExecutionPlace } from './baseApi.js'
 import { placeFieldsFromLocal } from './place.js'
 import { precomputeAggregates } from './precomputeAggregates.js'
+import { precomputeSignals } from './precomputeSignals.js'
 import { upsertOfficial } from './contractsService.js'
 import { fetchOfficialContracts } from './official.js'
 import { nifsFromDoc, withNifs } from './nifs.js'
@@ -55,6 +56,7 @@ export const jobLocks = {
     nifBackfill: false,
     localBackfill: false,
     aggregates: false,
+    signals: false,
     sync: false,
 }
 
@@ -62,6 +64,7 @@ export function resetJobLocks() {
     jobLocks.nifBackfill = false
     jobLocks.localBackfill = false
     jobLocks.aggregates = false
+    jobLocks.signals = false
     jobLocks.sync = false
 }
 
@@ -198,6 +201,7 @@ export function rowToDoc(row, year, cols) {
         value: parsePrice(cell(row, cols.precoContratual)),
         date,
         type: String(cell(row, cols.tipoprocedimento) || cell(row, cols.tipoContrato) || 'unknown'),
+        contractType: String(cell(row, cols.tipoContrato) || ''),
         ano,
         local,
         ...placeFieldsFromLocal(local),
@@ -732,6 +736,17 @@ export async function syncContracts(logger, mode = 'backfill') {
                 logger?.error({ err }, 'Aggregate precompute after sync failed')
             } finally {
                 jobLocks.aggregates = false
+            }
+            try {
+                if (!jobLocks.signals && mongoose.connection.readyState === 1) {
+                    jobLocks.signals = true
+                    const signals = await precomputeSignals(logger)
+                    logger?.info(signals, 'Signal precompute after sync')
+                }
+            } catch (err) {
+                logger?.error({ err }, 'Signal precompute after sync failed')
+            } finally {
+                jobLocks.signals = false
             }
         }
 
