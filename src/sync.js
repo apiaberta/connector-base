@@ -15,8 +15,11 @@ import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
+import mongoose from 'mongoose'
 import { Contract } from './models/contract.js'
 import { joinExecutionPlace } from './baseApi.js'
+import { placeFieldsFromLocal } from './place.js'
+import { precomputeAggregates } from './precomputeAggregates.js'
 import { upsertOfficial } from './contractsService.js'
 import { fetchOfficialContracts } from './official.js'
 import { nifsFromDoc, withNifs } from './nifs.js'
@@ -51,12 +54,14 @@ export const LOCAL_BACKFILL_LAST_YEAR = 2026
 export const jobLocks = {
     nifBackfill: false,
     localBackfill: false,
+    aggregates: false,
     sync: false,
 }
 
 export function resetJobLocks() {
     jobLocks.nifBackfill = false
     jobLocks.localBackfill = false
+    jobLocks.aggregates = false
     jobLocks.sync = false
 }
 
@@ -183,6 +188,7 @@ export function rowToDoc(row, year, cols) {
         || cellDate(cell(row, cols.dataCelebracaoContrato))
     const anoRaw = cell(row, cols.Ano)
     const ano = year || Number(anoRaw) || null
+    const local = joinExecutionPlace(cell(row, cols.LocalExecucao) || '')
 
     const doc = {
         id,
@@ -193,7 +199,8 @@ export function rowToDoc(row, year, cols) {
         date,
         type: String(cell(row, cols.tipoprocedimento) || cell(row, cols.tipoContrato) || 'unknown'),
         ano,
-        local: joinExecutionPlace(cell(row, cols.LocalExecucao) || ''),
+        local,
+        ...placeFieldsFromLocal(local),
         cpv: String(cell(row, cols.CPV) || ''),
         fundamentacao: String(cell(row, cols.fundamentacao) || ''),
         nAnuncio: String(cell(row, cols.nAnuncio) || ''),
@@ -715,6 +722,17 @@ export async function syncContracts(logger, mode = 'backfill') {
             if (sources.includes('v2')) extra.last_v2_success = new Date()
             await markSyncSuccess(extra)
             logger?.info({ grandTotal, sources }, 'Sync complete')
+            try {
+                if (!jobLocks.aggregates && mongoose.connection.readyState === 1) {
+                    jobLocks.aggregates = true
+                    const aggregates = await precomputeAggregates(logger)
+                    logger?.info(aggregates, 'Aggregate precompute after sync')
+                }
+            } catch (err) {
+                logger?.error({ err }, 'Aggregate precompute after sync failed')
+            } finally {
+                jobLocks.aggregates = false
+            }
         }
 
         return { source: sources.join('+') || 'none', synced: grandTotal, errors, sources }

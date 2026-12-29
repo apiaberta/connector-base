@@ -10,6 +10,7 @@ Portuguese public procurement data from BASE.gov.pt.
 - Daily incremental sync via APIBase2-V2 (`numDias`, capped at 7 days per request)
 - Bulk / catch-up from dados.gov.pt XLSX with streaming parse
 - Swagger documentation at /docs
+- Read-only universe aggregations (overview, timeline, rankings, districts)
 
 ## Endpoints
 
@@ -21,6 +22,10 @@ Portuguese public procurement data from BASE.gov.pt.
 | GET | /base/contracts | Paginated contract list (`page`, `limit`, `type`, `year`, `nif`, `local`) |
 | GET | /base/contracts/search?q=termo | Text and/or NIF search; optional `from`, `to`, `year`; a 9-digit `q` is treated as NIF |
 | GET | /base/contracts/lookup/:id | Live official API detail (APIBase2-V2), MongoDB fallback |
+| GET | /base/aggregations/overview | Universe totals, procedure mix (incl. % ajuste direto), distinct entities and suppliers |
+| GET | /base/aggregations/timeline | Count and value per `granularity=month\|day` |
+| GET | /base/aggregations/rankings | Top entities or suppliers by value and by count (`by`, `limit`) |
+| GET | /base/aggregations/districts | Count and value per district, or municipality with `level=municipality` |
 
 List and search responses include `source: "local" | "live"`. If the official API fails, the handler returns local results with `warning` and HTTP 200 — never 500.
 
@@ -50,7 +55,7 @@ npm start
 npm test
 ```
 
-Tests use in-memory fakes and never connect to MongoDB. Do not point `MONGO_URI` at production when running `npm test` or `npm run dev`.
+Unit tests still use in-memory fakes. Aggregation tests start a local **in-memory MongoDB** (`mongodb-memory-server`) and refuse any non-local URI. Do not point `MONGO_URI` at production when running `npm test` or `npm run dev`.
 
 ## Environment
 
@@ -62,8 +67,30 @@ Tests use in-memory fakes and never connect to MongoDB. Do not point `MONGO_URI`
 - `SEARCH_MAX_TIME_MS`: Mongo `maxTimeMS` for text search (default 5000)
 - `UPSERT_BATCH_SIZE`: `bulkWrite` batch size for V2 upserts (default 200)
 - `V2_FETCH_MAX_DAYS`: max `numDias` for one V2 GetInfoContrato call (default 7, API hard max 90). Larger gaps overlay those recent days from V2 and fill the rest from streamed XLSX.
+- `AGGREGATION_MAX_TIME_MS`: Mongo `maxTimeMS` for live aggregation fallbacks (default 15000)
+- `PRECOMPUTE_BATCH_SIZE`: cursor / bulkWrite batch size for place backfill and aggregate precompute (default 250)
 
 `local` on list items is the place of execution (Portal BASE `localExecucao` / XLSX `LocalExecucao`). Live V2 cache upserts persist it. Historical documents are filled by `npm run backfill:local` (see Sync). There is no Mongo index on `local`; without `year` the list filter is bounded to the last 365 days.
+
+## Aggregations
+
+Read-only universe aggregations for [transparencia.apiaberta.pt](https://transparencia.apiaberta.pt). The gateway exposes them as `/v1/base/aggregations/...`. Every response includes `last_sync` and `coverage` (`contracts`, `universe`, date span, applied filters, `source`: `precomputed` or `live`).
+
+Filters (all optional): `year`, `from`/`to` (`YYYY-MM-DD`), `district`, `municipality`, `type` (procedure), `nif`, `entity_nif`, `supplier_nif`, `local`.
+
+Unfiltered, year, year+district and year+type queries are served from aggregate collections rebuilt after each successful daily sync. Other filters run MongoDB aggregation pipelines with `allowDiskUse` and `maxTimeMS`. Pipelines `$match` first so the `date`, `date+type`, `district+date`, `municipality+date`, `contractingNifs` and `awardedNifs` indexes apply.
+
+District and municipality are parsed from `local` (`Portugal, Lisboa, Oeiras`; Açores/Madeira autonomous-region labels are normalised). New writes store `district` and `municipality`. Historical rows are filled by the precompute job.
+
+### One-off backfill (production)
+
+After deploying this version, run once on the server (does not start HTTP):
+
+```
+NODE_ENV=production npm run precompute:aggregates
+```
+
+That command creates the aggregation indexes, backfills `district`/`municipality` in batches of 250, and writes `agg_overview`, `agg_timeline`, `agg_rankings`, `agg_places`. Safe to re-run. Until it finishes, aggregation endpoints fall back to live pipelines (year-bounded queries stay on the date index). Prefer not to overlap it with the 03:00 cron.
 
 ## Data Source
 
@@ -130,7 +157,7 @@ Prefer not to overlap it with the 03:00 cron (both download XLSX). The in-proces
 
 ## Indexes
 
-Mongoose still ensures the small indexes (`id`, `date`, `value`, `synced_at`, `contractingNifs`, `awardedNifs`, `nifsBackfilled`). It does **not** create a text index.
+Mongoose still ensures the small indexes (`id`, `date`, `value`, `synced_at`, `contractingNifs`, `awardedNifs`, `nifsBackfilled`, `date+type`, `district+date`, `municipality+date`). It does **not** create a text index.
 
 On startup (after listen, in `setImmediate`) the process drops `description_text_contractingEntity_text_awarded_text` if it is still present:
 

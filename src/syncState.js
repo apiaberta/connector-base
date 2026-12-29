@@ -43,6 +43,9 @@ export async function getSyncFreshness() {
         nif_backfill_at: state?.nif_backfill_at ?? null,
         local_backfill_at: state?.local_backfill_at ?? null,
         local_backfill_year: state?.local_backfill_year ?? null,
+        place_backfill_at: state?.place_backfill_at ?? null,
+        aggregates_at: state?.aggregates_at ?? null,
+        aggregates_error: state?.aggregates_error ?? null,
     }
 }
 
@@ -93,6 +96,30 @@ export async function markLocalBackfillYear(year) {
     await SyncState.updateOne(
         { _id: STATE_ID },
         { $set: { local_backfill_year: year } },
+        { upsert: true }
+    )
+}
+
+export async function markPlaceBackfillDone() {
+    await SyncState.updateOne(
+        { _id: STATE_ID },
+        { $set: { place_backfill_at: new Date() } },
+        { upsert: true }
+    )
+}
+
+export async function markAggregatesDone() {
+    await SyncState.updateOne(
+        { _id: STATE_ID },
+        { $set: { aggregates_at: new Date(), aggregates_error: null } },
+        { upsert: true }
+    )
+}
+
+export async function markAggregatesError(message) {
+    await SyncState.updateOne(
+        { _id: STATE_ID },
+        { $set: { aggregates_error: String(message || 'unknown aggregate error').slice(0, 2000) } },
         { upsert: true }
     )
 }

@@ -10,6 +10,9 @@ const syncStateSchema = new mongoose.Schema({
     nif_backfill_at: Date,
     local_backfill_at: Date,
     local_backfill_year: Number,
+    place_backfill_at: Date,
+    aggregates_at: Date,
+    aggregates_error: { type: String, default: null },
 }, {
     collection: 'sync_state',
     versionKey: false,

@@ -13,6 +13,8 @@ const contractSchema = new mongoose.Schema({
     type: String,
     ano: Number,
     local: String,
+    district: String,
+    municipality: String,
     cpv: String,
     fundamentacao: String,
     nAnuncio: String,
@@ -25,6 +27,9 @@ contractSchema.index({ date: -1 })
 contractSchema.index({ contractingNifs: 1 })
 contractSchema.index({ awardedNifs: 1 })
 contractSchema.index({ nifsBackfilled: 1 })
+contractSchema.index({ date: 1, type: 1 })
+contractSchema.index({ district: 1, date: 1 })
+contractSchema.index({ municipality: 1, date: 1 })
 
 export const Contract = mongoose.model('Contract', contractSchema)
 

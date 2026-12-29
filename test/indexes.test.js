@@ -7,6 +7,13 @@ describe('contract indexes', () => {
         const indexed = Contract.schema.indexes().some(([spec]) => spec && Object.prototype.hasOwnProperty.call(spec, 'local'))
         assert.equal(indexed, false)
     })
+
+    it('indexes district, municipality and type with date for aggregations', () => {
+        const specs = Contract.schema.indexes().map(([spec]) => spec)
+        assert.ok(specs.some(spec => spec.district === 1 && spec.date === 1))
+        assert.ok(specs.some(spec => spec.municipality === 1 && spec.date === 1))
+        assert.ok(specs.some(spec => spec.date === 1 && spec.type === 1))
+    })
 })
 
 describe('dropContractsTextIndex', () => {
