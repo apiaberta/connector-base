@@ -212,6 +212,7 @@ describe('aggregation routes', () => {
         const overview = await app.inject({ method: 'GET', url: '/base/aggregations/overview?year=2026' })
         assert.equal(overview.statusCode, 200)
         assert.equal(overview.json().total_contracts, 3)
+        assert.equal(overview.json().coverage.filters.year, 2026)
 
         const timeline = await app.inject({ method: 'GET', url: '/base/aggregations/timeline?granularity=day&year=2026' })
         assert.equal(timeline.statusCode, 200)
