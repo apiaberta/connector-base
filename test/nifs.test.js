@@ -4,6 +4,7 @@ import {
     extractNifsFromLabel,
     invalidNifError,
     nifsFromDoc,
+    nifCheckDigitValid,
     normalizeNif,
 } from '../src/nifs.js'
 
@@ -36,6 +37,25 @@ describe('extractNifsFromLabel', () => {
         )
         assert.deepEqual(extractNifsFromLabel('Aquisição 519459369 sem hífen'), [])
         assert.deepEqual(extractNifsFromLabel(''), [])
+    })
+
+    it('reads NIFs from dados.gov.pt nifEntContrato cells', () => {
+        assert.deepEqual(
+            extractNifsFromLabel('nifEntContrato=503933813|descEntContrato=Infraestruturas de Portugal|codPaisEntContrato=PRT'),
+            ['503933813']
+        )
+        assert.deepEqual(
+            extractNifsFromLabel('nifEntContrato=-|descEntContrato=EBSCO Information Services S.L.U.|codPaisEntContrato=ESP'),
+            []
+        )
+    })
+})
+
+describe('nifCheckDigitValid', () => {
+    it('accepts a valid Portuguese NIF and rejects a bad check digit', () => {
+        assert.equal(nifCheckDigitValid('508142156'), true)
+        assert.equal(nifCheckDigitValid('508142157'), false)
+        assert.equal(nifCheckDigitValid('123'), false)
     })
 })
 

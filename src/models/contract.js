@@ -11,6 +11,7 @@ const contractSchema = new mongoose.Schema({
     value: Number,
     date: String,
     type: String,
+    contractType: String,
     ano: Number,
     local: String,
     district: String,

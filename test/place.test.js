@@ -13,6 +13,12 @@ describe('parsePlace', () => {
         })
     })
 
+    it('parses structured XLSX party labels', () => {
+        const parsed = parsePartyLabel('nifEntContrato=503933813|descEntContrato=Infraestruturas de Portugal|codPaisEntContrato=PRT')
+        assert.equal(parsed.nif, '503933813')
+        assert.equal(parsed.name, 'Infraestruturas de Portugal')
+    })
+
     it('normalizes autonomous regions to Açores and Madeira', () => {
         assert.equal(parsePlace('Portugal, Região Autónoma dos Açores, Ponta Delgada').district, 'Açores')
         assert.equal(parsePlace('Portugal, Região Autónoma da Madeira, Funchal').district, 'Madeira')
@@ -31,6 +37,12 @@ describe('party helpers', () => {
             nif: '508142156',
             name: 'Unidade Local de Saúde',
         })
+    })
+
+    it('parses structured XLSX party labels', () => {
+        const parsed = parsePartyLabel('nifEntContrato=503933813|descEntContrato=Infraestruturas de Portugal|codPaisEntContrato=PRT')
+        assert.equal(parsed.nif, '503933813')
+        assert.equal(parsed.name, 'Infraestruturas de Portugal')
     })
 
     it('prefers indexed NIF arrays', () => {

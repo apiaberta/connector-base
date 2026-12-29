@@ -39,6 +39,27 @@ describe('stringifyCell / mapColumns / rowToDoc', () => {
         assert.equal(doc.nifsBackfilled, true)
     })
 
+    it('extracts NIFs and contractType from current dados.gov.pt XLSX cells', () => {
+        const cols = mapColumns([
+            'idcontrato', 'objectoContrato', 'adjudicante', 'adjudicatarios',
+            'dataPublicacao', 'precoContratual', 'tipoprocedimento', 'tipoContrato',
+        ])
+        const doc = rowToDoc([
+            '77',
+            'Servidores',
+            'nifEntContrato=503933813|descEntContrato=Infraestruturas de Portugal',
+            'nifEntContrato=502407697|descEntContrato=Hewlett-Packard Portugal, Lda.',
+            '2026-06-08',
+            1500,
+            'Concurso público',
+            'Aquisição de bens móveis',
+        ], 2026, cols)
+        assert.deepEqual(doc.contractingNifs, ['503933813'])
+        assert.deepEqual(doc.awardedNifs, ['502407697'])
+        assert.equal(doc.contractType, 'Aquisição de bens móveis')
+        assert.equal(doc.type, 'Concurso público')
+    })
+
     it('keeps LocalExecucao as a newline-joined string like V2 executionPlace', () => {
         const cols = mapColumns([
             'idcontrato', 'objectoContrato', 'adjudicante', 'adjudicatarios',

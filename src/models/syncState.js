@@ -13,6 +13,8 @@ const syncStateSchema = new mongoose.Schema({
     place_backfill_at: Date,
     aggregates_at: Date,
     aggregates_error: { type: String, default: null },
+    signals_at: Date,
+    signals_error: { type: String, default: null },
 }, {
     collection: 'sync_state',
     versionKey: false,
