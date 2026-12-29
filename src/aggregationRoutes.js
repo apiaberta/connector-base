@@ -24,12 +24,13 @@ const filterQuerystring = {
 
 const coverageSchema = {
     type: 'object',
+    additionalProperties: true,
     properties: {
         contracts: { type: 'integer' },
         universe: { type: ['integer', 'null'] },
         from: { type: ['string', 'null'] },
         to: { type: ['string', 'null'] },
-        filters: { type: 'object' },
+        filters: { type: 'object', additionalProperties: true },
         source: { type: 'string', enum: ['precomputed', 'live'] },
         complete: { type: 'boolean' },
         place_indexed: { type: 'boolean' },
@@ -63,6 +64,7 @@ export async function aggregationRoutes(app, opts = {}) {
             response: {
                 200: {
                     type: 'object',
+                    additionalProperties: true,
                     properties: {
                         ...metaProps,
                         total_contracts: { type: 'integer' },
@@ -71,6 +73,7 @@ export async function aggregationRoutes(app, opts = {}) {
                         distinct_suppliers: { type: 'integer' },
                         ajuste_direto: {
                             type: 'object',
+                            additionalProperties: true,
                             properties: {
                                 count: { type: 'integer' },
                                 value: { type: 'number' },
@@ -82,6 +85,7 @@ export async function aggregationRoutes(app, opts = {}) {
                             type: 'array',
                             items: {
                                 type: 'object',
+                                additionalProperties: true,
                                 properties: {
                                     type: { type: 'string' },
                                     count: { type: 'integer' },
